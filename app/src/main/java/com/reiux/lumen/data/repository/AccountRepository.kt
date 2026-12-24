@@ -87,6 +87,7 @@ class AccountRepository(
 
     suspend fun addAccountFromOAuthToken(oauthToken: String): Result<GoogleAccount> {
         return runCatching {
+            check(isSecureStorageAvailable.value) { "Secure credential storage unavailable" }
             val account = authClient.exchangeOAuthToken(oauthToken)
             authClient.invalidateCache(account.email)
             saveAccount(account)
@@ -96,6 +97,7 @@ class AccountRepository(
 
     fun importCredentialString(credential: String): Result<GoogleAccount> {
         return runCatching {
+            check(isSecureStorageAvailable.value) { "Secure credential storage unavailable" }
             val map = parseQueryString(credential.trim())
             val email = map["Email"]?.trim()?.takeIf { it.isNotEmpty() }
                 ?: throw IllegalArgumentException("Missing Email in credential")
