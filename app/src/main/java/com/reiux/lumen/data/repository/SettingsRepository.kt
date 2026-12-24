@@ -56,8 +56,8 @@ class SettingsRepository(
         val unlockedXmas = prefs.getBoolean(KEY_UNLOCKED_XMAS, false)
         val unlockedNewYr = prefs.getBoolean(KEY_UNLOCKED_NEWYR, false)
         val forcedSeason = prefs.getString(KEY_FORCED_SEASON, "NONE") ?: "NONE"
-        val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
-        val deleteAfterBackup = prefs.getBoolean(KEY_DELETE_AFTER_BACKUP, false)
+        val autoCheckUpdates = false
+        val deleteAfterBackup = false
         val enableBlurEffects = prefs.getBoolean(KEY_ENABLE_BLUR_EFFECTS, true)
         val autoSyncAlbums = prefs.getBoolean(KEY_AUTO_SYNC_ALBUMS, true)
         val hasShownAccountSwipeNudge = prefs.getBoolean(KEY_HAS_SHOWN_ACCOUNT_SWIPE_NUDGE, false)
@@ -97,19 +97,13 @@ class SettingsRepository(
     }
 
     fun setAutoCheckUpdates(enabled: Boolean) = synchronized(prefsLock) {
-        val old = _settings.value.autoCheckUpdates
-        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
-        LumenLogger.d("Storage") { "SharedPreferences write key=$KEY_AUTO_CHECK_UPDATES" }
-        LumenLogger.i("Settings") { "autoCheckUpdates changed: old=$old -> new=$enabled" }
-        _settings.update { it.copy(autoCheckUpdates = enabled) }
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, false).apply()
+        _settings.update { it.copy(autoCheckUpdates = false) }
     }
 
     fun updateDeleteAfterBackup(enabled: Boolean) = synchronized(prefsLock) {
-        val old = _settings.value.deleteAfterBackup
-        prefs.edit().putBoolean(KEY_DELETE_AFTER_BACKUP, enabled).apply()
-        LumenLogger.d("Storage") { "SharedPreferences write key=$KEY_DELETE_AFTER_BACKUP" }
-        LumenLogger.i("Settings") { "deleteAfterBackup changed: old=$old -> new=$enabled" }
-        _settings.update { it.copy(deleteAfterBackup = enabled) }
+        prefs.edit().putBoolean(KEY_DELETE_AFTER_BACKUP, false).apply()
+        _settings.update { it.copy(deleteAfterBackup = false) }
     }
 
     fun updateEnableBlurEffects(enabled: Boolean) = synchronized(prefsLock) {
@@ -366,7 +360,7 @@ class SettingsRepository(
                     val customNickname = obj.optNullableString("customAlbumNickname")
                     val accountEmail = obj.optNullableString("accountEmail")
                     val isMissingAlbum = obj.optBoolean("isMissingAlbum", false)
-                    val deleteAfterBackup = obj.optBoolean("deleteAfterBackup", false)
+                    val deleteAfterBackup = false
                     list.add(
                         BackupFolder(
                             path = path,
@@ -500,7 +494,7 @@ class SettingsRepository(
         val current = getAllFolders()
         val updated = current.map {
             if (matchesFolderPath(it.path, path) && matchesAccount(it.accountEmail, accountEmail)) {
-                it.copy(deleteAfterBackup = deleteAfterBackup)
+                it.copy(deleteAfterBackup = false)
             } else it
         }
         saveFolders(updated)
