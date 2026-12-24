@@ -78,7 +78,10 @@ class PrivateNetworkPolicyTest {
     fun lateRewriteIsRejectedBeforeTransport() {
         val rewritingClient = OkHttpClient.Builder().addInterceptor { chain ->
             chain.proceed(chain.request().newBuilder().url("https://example.invalid/auth").build())
-        }.dns { error("Network DNS must not be reached") }.build()
+        }.dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> =
+                error("Network DNS must not be reached")
+        }).build()
         val guarded = PrivateNetworkPolicy.apply(rewritingClient, PrivateNetworkPolicy::allowsAuth)
         try {
             guarded.newCall(request(GoogleAuthClient.AUTH_ENDPOINT, "POST")).execute().close()
