@@ -26,25 +26,16 @@ class GoogleAuthClient(
         .followSslRedirects(false)
         .build()
 ) {
-    private val httpClient: OkHttpClient = httpClient.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .addInterceptor { chain ->
-            val url = chain.request().url
-            if (!url.isHttps || url.host != "android.clients.google.com" ||
-                url.port != 443 || url.encodedPath != "/auth") {
-                throw java.io.IOException("Blocked untrusted authentication endpoint")
-            }
-            chain.proceed(chain.request())
-        }
-        .build()
+    private val httpClient: OkHttpClient = PrivateNetworkPolicy.apply(httpClient, PrivateNetworkPolicy::allowsAuth)
     private val tokenCache = ConcurrentHashMap<String, CachedToken>()
     private val refreshLocks = ConcurrentHashMap<String, Mutex>()
 
     data class CachedToken(
         val bearerToken: String,
         val expiresAtEpochSec: Long
-    )
+    ) {
+        override fun toString(): String = "CachedToken(redacted)"
+    }
 
     suspend fun exchangeOAuthToken(rawOAuthToken: String): GoogleAccount = withContext(Dispatchers.IO) {
         val cleanToken = rawOAuthToken.trim().removePrefix("oauth_token=")
@@ -91,9 +82,9 @@ class GoogleAuthClient(
         if (!googleError.isNullOrEmpty()) {
             val userFriendlyMsg = when (googleError) {
                 "BadAuthentication" -> "Google rejected the oauth_token (expired or already used). Please sign in again to get a fresh token."
-                "NeedsBrowser" -> "Google requires a fresh Embedded Setup browser sign-in."
+                "NeedsBrowser" -> "Google requires account verification. Stop and verify in the official Google account settings."
                 "MissingDroidguard" -> "Google rejected device verification data."
-                else -> "Google authentication failed: $googleError"
+                else -> "Google authentication failed. No account data was saved."
             }
             LumenLogger.w("Auth") { "exchangeOAuthToken error '$googleError'" }
             throw IOException(userFriendlyMsg)
@@ -123,6 +114,9 @@ class GoogleAuthClient(
     }
 
     suspend fun getBearerToken(account: GoogleAccount): String = withContext(Dispatchers.IO) {
+        if (!account.isExperimentalTestAccount) {
+            throw AuthFailureException(AuthFailureKind.SIGN_IN_REQUIRED, rawDetail = "Confirm a separate test account before use")
+        }
         val cacheKey = account.email.lowercase()
         val fastCached = tokenCache[cacheKey]
         val fastNow = System.currentTimeMillis() / 1000
@@ -192,7 +186,7 @@ class GoogleAuthClient(
 
             if (!isSuccessful || !googleError.isNullOrEmpty()) {
                 val errCode = responseCode
-                val rawDetail = "HTTP $errCode: ${googleError ?: "Auth error"}"
+                val rawDetail = "HTTP $errCode: authentication rejected"
                 val kind = when (googleError) {
                     "NeedsBrowser", "NeedsVerification", "CaptchaRequired", "DeviceManagementRequired", "BadAuthentication", "NeedPermission", "TermsOfServiceNotAccepted" -> AuthFailureKind.SIGN_IN_REQUIRED
                     "AccountDisabled", "AccountDeleted", "ServiceDisabled", "AccessNotConfigured", "GoogleAccountDataDeletion", "AccountLocked" -> AuthFailureKind.ACCOUNT_RESTRICTED
