@@ -1201,7 +1201,7 @@ object MediaFileReader {
                 null
             }
         if (declaredSize != null && declaredSize > MAX_STAGED_FILE_BYTES) {
-            Log.w(TAG, "Refusing to stage oversized media ($declaredSize bytes > $MAX_STAGED_FILE_BYTES): $filePath")
+            Log.w(TAG, "Refusing to stage oversized media")
             return null
         }
 
@@ -1250,13 +1250,13 @@ object MediaFileReader {
                 minFreeReserveBytes = MIN_FREE_SPACE_RESERVE_BYTES
             )
             if (staged != null && staged.exists() && staged.length() > 0L) {
-                Log.d(TAG, "Staged unreadable media into cache: ${staged.absolutePath} (${staged.length()} bytes)")
+                Log.d(TAG, "Staged media into private cache")
             }
             staged
         } catch (t: Throwable) {
             try { uniqueStagingDir.deleteRecursively() } catch (_: Exception) {}
             if (t is CancellationException) throw t
-            Log.w(TAG, "Failed staging media $filePath: ${t.message}")
+            Log.w(TAG, "Failed staging media")
             null
         } finally {
             activeStagingDirs.remove(dirKey)
@@ -1362,13 +1362,13 @@ object MediaFileReader {
     ): File? {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "content" || isBlockedAuthority(context, uri.authority)) {
-            Log.w(TAG, "Refusing to stage untrusted URI: $uri")
+            Log.w(TAG, "Refusing to stage untrusted URI")
             return null
         }
 
         val declaredSize = queryUriDeclaredSize(context, uri)
         if (declaredSize != null && declaredSize > maxFileBytes) {
-            Log.w(TAG, "Refusing to stage oversized URI ($declaredSize bytes > $maxFileBytes): $uri")
+            Log.w(TAG, "Refusing to stage oversized URI")
             return null
         }
 
@@ -1410,7 +1410,7 @@ object MediaFileReader {
         } catch (t: Throwable) {
             try { uniqueStagingDir.deleteRecursively() } catch (_: Exception) {}
             if (t is CancellationException) throw t
-            Log.w(TAG, "Failed to stage URI $uri: ${t.message}")
+            Log.w(TAG, "Failed to stage URI")
             null
         } finally {
             activeStagingDirs.remove(dirKey)
