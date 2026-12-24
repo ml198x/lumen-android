@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lumen-private-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
 jobs:
   compile:
     runs-on: ubuntu-latest
