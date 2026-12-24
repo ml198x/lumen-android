@@ -659,7 +659,7 @@ class MainActivity : ComponentActivity() {
                             folders = settings.folders,
                             albums = remoteAlbums,
                             onSelectAccount = { viewModel.selectAccount(it) },
-                            onAddAccountToken = { viewModel.addAccountWithToken(it) },
+                            onAddAccountToken = { token, email -> viewModel.addAccountWithToken(token, email) },
                             onAddAccountCredential = { viewModel.addAccountWithCredential(it) },
                             onUpdateDisplayName = { email, name -> viewModel.updateDisplayName(email, name) },
                             onUpdateAvatar = { email, uri -> viewModel.updateAccountAvatar(email, uri, this@MainActivity) },
