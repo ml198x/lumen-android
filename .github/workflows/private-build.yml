@@ -30,7 +30,8 @@ jobs:
       - name: Run unit tests
         run: env -u ANDROID_PREFS_ROOT ./gradlew testDebugUnitTest lintRelease
   signed-release:
-    if: github.event_name == 'workflow_dispatch'
+    # Do not publish even a signed artifact to a public repository.
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.private == true
     needs: compile
     runs-on: ubuntu-latest
     timeout-minutes: 30
