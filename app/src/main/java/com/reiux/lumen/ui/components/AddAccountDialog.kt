@@ -57,7 +57,7 @@ fun AddAccountDialog(
 ) {
     var showWebView by rememberSaveable { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
-    var isRawCredential by rememberSaveable { mutableStateOf(false) }
+    val isRawCredential = false
     var showManualInput by rememberSaveable(isManualOnly) { mutableStateOf(isManualOnly) }
     var localAcknowledged by rememberSaveable(hasAcknowledgedAccountRisk) { mutableStateOf(hasAcknowledgedAccountRisk) }
 
@@ -79,6 +79,7 @@ fun AddAccountDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
             dismissOnBackPress = !isLoading,
             dismissOnClickOutside = !isLoading
         ),
@@ -237,7 +238,7 @@ fun AddAccountDialog(
                         text = if (isRawCredential)
                             stringResource(R.string.account_paste_credential_hint)
                         else
-                            stringResource(R.string.account_paste_token_hint),
+                            "Только явно обозначенный OAuth-токен тестового аккаунта. Никогда не вводите пароль Google. Безопасный внешний вход пока не реализован.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -248,9 +249,6 @@ fun AddAccountDialog(
                         value = input,
                         onValueChange = {
                             input = it
-                            if (it.contains("androidId=") && it.contains("Email=")) {
-                                isRawCredential = true
-                            }
                         },
                         label = { Text(if (isRawCredential) stringResource(R.string.account_field_credential) else stringResource(R.string.account_field_oauth)) },
                         placeholder = {
@@ -266,15 +264,7 @@ fun AddAccountDialog(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    ExpressiveTextButton(
-                        onClick = { isRawCredential = !isRawCredential },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text(
-                            text = if (isRawCredential) stringResource(R.string.account_switch_to_oauth) else stringResource(R.string.account_switch_to_credential),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+
                 }
             }
         },
@@ -292,7 +282,7 @@ fun AddAccountDialog(
                             onSubmitToken(token)
                         }
                     },
-                    enabled = input.isNotBlank() && !isLoading && localAcknowledged
+                    enabled = input.trim().startsWith("oauth_token=") && !isLoading && localAcknowledged
                 ) {
                     if (isLoading) {
                         ExpressiveLoadingIndicator(
