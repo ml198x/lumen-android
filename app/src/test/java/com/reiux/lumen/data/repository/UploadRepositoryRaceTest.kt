@@ -70,6 +70,7 @@ class UploadRepositoryRaceTest {
                 put("displayName", account.displayName)
                 put("androidId", account.androidId)
                 put("masterToken", account.masterToken)
+                put("experimentalTestAccount", account.isExperimentalTestAccount)
             }
         ).toString()
         prefs.edit().putString("accounts", json).putString("selected_account", account.email).commit()
@@ -90,7 +91,7 @@ class UploadRepositoryRaceTest {
         )
         settingsRepo.updateWifiOnly(false)
         settingsRepo.updateChargingOnly(false)
-        val account = GoogleAccount("user@example.com", "Token=dummy&androidId=1234", "User")
+        val account = GoogleAccount("user@example.com", "Token=dummy&androidId=1234", "User", isExperimentalTestAccount = true)
         val accountRepo = createAccountRepo(ctx, account)
 
         val authCalls = AtomicInteger(0)
@@ -153,7 +154,7 @@ class UploadRepositoryRaceTest {
             context = ctx,
             sharedPreferencesOverride = ctx.getSharedPreferences("lumen_settings", Context.MODE_PRIVATE)
         )
-        val account = GoogleAccount("syncuser@example.com", "Token=dummy&androidId=1234", "SyncUser")
+        val account = GoogleAccount("syncuser@example.com", "Token=dummy&androidId=1234", "SyncUser", isExperimentalTestAccount = true)
         val accountRepo = createAccountRepo(ctx, account)
 
         val authCalls = AtomicInteger(0)
@@ -225,7 +226,7 @@ class UploadRepositoryRaceTest {
             context = ctx,
             sharedPreferencesOverride = ctx.getSharedPreferences("lumen_settings", Context.MODE_PRIVATE)
         )
-        val account = GoogleAccount("race@example.com", "Token=dummy&androidId=1234", "RaceUser")
+        val account = GoogleAccount("race@example.com", "Token=dummy&androidId=1234", "RaceUser", isExperimentalTestAccount = true)
         val accountRepo = createAccountRepo(ctx, account)
 
         val authHttp = OkHttpClient.Builder()
@@ -324,7 +325,7 @@ class UploadRepositoryRaceTest {
         )
         settingsRepo.updateWifiOnly(false)
         settingsRepo.updateChargingOnly(false)
-        val account = GoogleAccount("conc@example.com", "Token=dummy&androidId=1234", "ConcUser")
+        val account = GoogleAccount("conc@example.com", "Token=dummy&androidId=1234", "ConcUser", isExperimentalTestAccount = true)
         val accountRepo = createAccountRepo(ctx, account)
 
         val authHttp = OkHttpClient.Builder()
