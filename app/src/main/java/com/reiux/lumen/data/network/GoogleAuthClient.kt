@@ -26,9 +26,18 @@ class GoogleAuthClient(
         .followSslRedirects(false)
         .build()
 ) {
-    private val httpClient: OkHttpClient = if (!httpClient.followRedirects && !httpClient.followSslRedirects) {
-        httpClient
-    } else {
+    private val httpClient: OkHttpClient = httpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor { chain ->
+            val url = chain.request().url
+            if (!url.isHttps || url.host != "android.clients.google.com" ||
+                url.port != 443 || url.encodedPath != "/auth") {
+                throw java.io.IOException("Blocked untrusted authentication endpoint")
+            }
+            chain.proceed(chain.request())
+        }
+        .build() else {
         httpClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
