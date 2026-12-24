@@ -6,7 +6,9 @@ data class GoogleAccount(
     val displayName: String? = null,
     val avatarPath: String? = null,
     val androidId: String = "",
-    val masterToken: String = ""
+    val masterToken: String = "",
+    // Set only after the user declares a separate test account and its returned identity matches.
+    val isExperimentalTestAccount: Boolean = false
 ) {
     override fun toString(): String = "GoogleAccount(redacted)"
 }
