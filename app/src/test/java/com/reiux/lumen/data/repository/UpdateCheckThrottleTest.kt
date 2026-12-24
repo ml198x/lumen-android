@@ -387,92 +387,26 @@ class UpdateCheckThrottleTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun testUpdateRepository_uppercaseVTagAndExpectedSha256OverrideAcrossInstances() {
-        val expectedAssetName = if (BuildConfig.DEBUG) "lumen-test-debug.apk" else "lumen-release.apk"
-        val realBytes = "lumen-valid-apk-bytes-1.4.0".toByteArray()
-        val realSha256 = MessageDigest.getInstance("SHA-256")
-            .digest(realBytes)
-            .joinToString("") { "%02x".format(it) }
-
-        val checkReleaseJson = """
-            {
-              "tag_name": "V1.4.0",
-              "body": "Release notes\n$realSha256  $expectedAssetName",
-              "assets": [
-                {
-                  "name": "$expectedAssetName",
-                  "browser_download_url": "https://github.com/Reiux/lumen-android/releases/download/V1.4.0/$expectedAssetName"
-                }
-              ]
-            }
-        """.trimIndent()
-
-        val checkClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(checkReleaseJson.toResponseBody("application/json".toMediaType()))
-                    .build()
-            })
+    fun testUpdateRepository_rejectsEvenValidChecksumAcrossInstances() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("Disabled updater must not contact a server") }
             .build()
-
-        val checkRepo = UpdateRepository(checkClient)
-        val updateInfo = runBlocking { checkRepo.checkForUpdates("1.3.3") }
-
-        assertNotNull(updateInfo)
-        assertEquals("1.4.0", updateInfo!!.versionName)
-        assertTrue(updateInfo.isUpdateAvailable)
-        assertEquals(realSha256, updateInfo.expectedSha256)
-
-        // Simulate a post-restart download with a brand-new UpdateRepository instance
-        // and a distinct release tag URL that is NOT in UpdateRepository's in-memory expectedSha256ByUrl cache.
-        val distinctPostRestartUrl =
-            "https://github.com/Reiux/lumen-android/releases/download/V1.4.0-persisted/$expectedAssetName"
-
-        var serveTampered = true
-        val downloadClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val payload = if (serveTampered) "tampered-apk-bytes".toByteArray() else realBytes
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(payload.toResponseBody("application/vnd.android.package-archive".toMediaType()))
-                    .build()
-            })
-            .build()
-
-        val postRestartRepo = UpdateRepository(downloadClient)
-        val tamperedDest = File(tempFolder.newFolder("upd_tampered"), "lumen.apk")
+        assertNull(runBlocking { UpdateRepository(client).checkForUpdates("1.3.3") })
+        val dest = File(tempFolder.newFolder("upd_valid"), "lumen.apk")
+        val payload = "valid-test-apk".toByteArray()
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         try {
             runBlocking {
-                postRestartRepo.downloadUpdate(
-                    url = distinctPostRestartUrl,
-                    destFile = tamperedDest,
-                    expectedSha256Override = updateInfo.expectedSha256
+                UpdateRepository(client).downloadUpdate(
+                    "https://github.com/Reiux/lumen-android/releases/download/V1.4.0/lumen-release.apk",
+                    dest, sha
                 ).collect()
             }
-            fail("Expected SecurityException for tampered APK when expectedSha256Override is supplied")
+            fail("Even a checksum-bearing upstream APK must be blocked")
         } catch (_: SecurityException) {
-            assertFalse(File(tamperedDest.parentFile, "${tamperedDest.name}.part").exists())
-            assertFalse(tamperedDest.exists())
+            assertFalse(dest.exists())
+            assertFalse(File(dest.parentFile, "${dest.name}.part").exists())
         }
-
-        serveTampered = false
-        val validDest = File(tempFolder.newFolder("upd_valid"), "lumen.apk")
-        runBlocking {
-            postRestartRepo.downloadUpdate(
-                url = distinctPostRestartUrl,
-                destFile = validDest,
-                expectedSha256Override = updateInfo.expectedSha256
-            ).collect()
-        }
-        assertTrue(validDest.exists())
-        assertArrayEquals(realBytes, validDest.readBytes())
     }
 
     @Test
@@ -541,33 +475,19 @@ class UpdateCheckThrottleTest {
     }
 
     @Test
-    fun testUpdateRepository_zeroByteApkResponse_throwsIOException() {
-        val emptySha256 = MessageDigest.getInstance("SHA-256")
-            .digest(ByteArray(0))
-            .joinToString("") { "%02x".format(it) }
-        val zeroByteClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(ByteArray(0).toResponseBody("application/vnd.android.package-archive".toMediaType()))
-                    .build()
-            })
+    fun testUpdateRepository_rejectsDownloadBeforeAnyNetworkRequest() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("No request should occur") }
             .build()
-        val repo = UpdateRepository(zeroByteClient)
         val dest = File(tempFolder.newFolder("upd_zero_bytes"), "lumen.apk")
         try {
             runBlocking {
-                repo.downloadUpdate(
-                    url = "https://github.com/Reiux/lumen-android/releases/download/v1.4.0/lumen-release.apk",
-                    destFile = dest,
-                    expectedSha256Override = emptySha256
+                UpdateRepository(client).downloadUpdate(
+                    "https://github.com/Reiux/lumen-android/releases/download/v1.4.0/lumen-release.apk", dest
                 ).collect()
             }
-            fail("Expected IOException for 0-byte APK response")
-        } catch (_: IOException) {
+            fail("Updater must reject the download")
+        } catch (_: SecurityException) {
             assertFalse(dest.exists())
             assertFalse(File(dest.parentFile, "${dest.name}.part").exists())
         }
@@ -587,162 +507,27 @@ class UpdateCheckThrottleTest {
     }
 
     @Test
-    fun testCheckForUpdates_apiRateLimited403_fallsBackToWebReleaseRedirect() {
-        val expectedAssetName = if (BuildConfig.DEBUG) "lumen-test-debug.apk" else "lumen-release.apk"
-        val fallbackClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                val url = req.url.toString()
-                when {
-                    url == "https://api.github.com/repos/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(403)
-                            .message("rate limit exceeded")
-                            .body("""{"message":"API rate limit exceeded"}""".toResponseBody("application/json".toMediaType()))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/latest" && req.method == "HEAD" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://github.com/Reiux/lumen-android/releases/tag/v1.4.0")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/download/v1.4.0/$expectedAssetName" && req.method == "HEAD" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://release-assets.githubusercontent.com/lumen/$expectedAssetName")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    url == "https://raw.githubusercontent.com/Reiux/lumen-android/v1.4.0/.github/release-notes/v1.4.0.md" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(200)
-                            .message("OK")
-                            .body("# Lumen 1.4.0\n- Fixed update check".toResponseBody("text/plain".toMediaType()))
-                            .build()
-                    }
-                    else -> fail("Unexpected request: ${req.method} $url").let { error("unreachable") }
-                }
-            })
+    fun testCheckForUpdates_neverAttemptsApiOrRedirect() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("Unexpected network request from disabled updater") }
             .build()
-
-        val repo = UpdateRepository(fallbackClient)
-        val update = runBlocking { repo.checkForUpdates("1.3.4") }
-
-        assertNotNull(update)
-        assertEquals("1.4.0", update!!.versionName)
-        assertTrue(update.isUpdateAvailable)
-        assertEquals(
-            "https://github.com/Reiux/lumen-android/releases/download/v1.4.0/$expectedAssetName",
-            update.downloadUrl
-        )
-        assertEquals("# Lumen 1.4.0\n- Fixed update check", update.releaseNotes)
+        assertNull(runBlocking { UpdateRepository(client).checkForUpdates("1.3.4") })
     }
 
     @Test
-    fun testCheckForUpdates_apiRateLimited403_upToDateWhenSameVersion() {
-        val expectedAssetName = if (BuildConfig.DEBUG) "lumen-test-debug.apk" else "lumen-release.apk"
-        val fallbackClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                val url = req.url.toString()
-                when {
-                    url == "https://api.github.com/repos/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(403)
-                            .message("rate limit exceeded")
-                            .body("""{"message":"API rate limit exceeded"}""".toResponseBody("application/json".toMediaType()))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://github.com/Reiux/lumen-android/releases/tag/v1.3.4")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/download/v1.3.4/$expectedAssetName" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://objects.githubusercontent.com/lumen/$expectedAssetName")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    else -> {
-                        // Missing release notes file should not fail the update check
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(404)
-                            .message("Not Found")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                }
-            })
+    fun testCheckForUpdates_isDisabledForAnyVersion() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("Unexpected network request from disabled updater") }
             .build()
-
-        val repo = UpdateRepository(fallbackClient)
-        val update = runBlocking { repo.checkForUpdates("1.3.4") }
-
-        assertNotNull(update)
-        assertEquals("1.3.4", update!!.versionName)
-        assertFalse(update.isUpdateAvailable)
-        assertEquals("", update.releaseNotes)
+        assertNull(runBlocking { UpdateRepository(client).checkForUpdates("1.0.0") })
     }
 
     @Test
-    fun testCheckForUpdates_webFallbackRejectsUntrustedRedirectHost() {
-        val maliciousClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                val url = req.url.toString()
-                when (url) {
-                    "https://api.github.com/repos/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(403)
-                            .message("rate limit exceeded")
-                            .body("{}".toResponseBody("application/json".toMediaType()))
-                            .build()
-                    }
-                    "https://github.com/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://evil.example.com/Reiux/lumen-android/releases/tag/v9.9.9")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    else -> fail("Should not probe untrusted redirect: $url").let { error("unreachable") }
-                }
-            })
+    fun testCheckForUpdates_doesNotProbeUntrustedHost() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("Unexpected network request from disabled updater") }
             .build()
-
-        val repo = UpdateRepository(maliciousClient)
-        val update = runBlocking { repo.checkForUpdates("1.3.4") }
-        assertNull(update)
+        assertNull(runBlocking { UpdateRepository(client).checkForUpdates("0.0.1") })
     }
+
 }
