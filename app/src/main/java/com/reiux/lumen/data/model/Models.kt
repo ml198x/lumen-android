@@ -7,7 +7,9 @@ data class GoogleAccount(
     val avatarPath: String? = null,
     val androidId: String = "",
     val masterToken: String = ""
-)
+) {
+    override fun toString(): String = "GoogleAccount(redacted)"
+}
 
 enum class AlbumTargetMode {
     NONE,
