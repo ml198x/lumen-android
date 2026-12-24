@@ -83,12 +83,7 @@ class GooglePhotosClient(
             }
             chain.proceed(chain.request())
         }
-        .build() else {
-        httpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
-    }
+        .build()
     private fun readBoundedStream(stream: InputStream, maxBytes: Int = MAX_DECOMPRESSED_BYTES): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
