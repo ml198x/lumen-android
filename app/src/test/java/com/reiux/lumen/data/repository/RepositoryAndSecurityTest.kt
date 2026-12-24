@@ -339,10 +339,59 @@ class RepositoryAndSecurityTest {
         val prefs = InMemorySharedPreferences()
         val repo = AccountRepository(context = DummyContext(), sharedPreferencesOverride = prefs)
         for (invalid in listOf("password", "oauth_token=", "oauth_token=" + "a".repeat(40) + " b")) {
-            assertTrue(repo.addAccountFromOAuthToken(invalid).isFailure)
+            assertTrue(repo.addAccountFromOAuthToken(invalid, "test@example.com").isFailure)
             assertFalse(prefs.contains("accounts"))
             assertTrue(repo.accounts.value.isEmpty())
         }
+    }
+
+    @Test
+    fun testAccountMustBeExplicitlyDeclaredAndMatching() = kotlinx.coroutines.runBlocking {
+        var requests = 0
+        var responseEmail = "other@example.com"
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            requests++
+            okhttp3.Response.Builder().request(chain.request())
+                .protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(okhttp3.ResponseBody.create(null, "Token=synthetic-fixture\nEmail=$responseEmail"))
+                .build()
+        }.build()
+        val auth = com.reiux.lumen.data.network.GoogleAuthClient(client)
+        val prefs = InMemorySharedPreferences()
+        val repo = AccountRepository(context = DummyContext(), authClient = auth, sharedPreferencesOverride = prefs)
+        val token = "oauth_token=" + "a".repeat(45)
+        assertTrue(repo.addAccountFromOAuthToken(token).isFailure)
+        assertTrue(repo.addAccountFromOAuthToken(token, "bad-address").isFailure)
+        assertEquals(0, requests)
+        assertFalse(prefs.contains("accounts"))
+
+        assertTrue(repo.addAccountFromOAuthToken(token, "test@example.com").exceptionOrNull() is SecurityException)
+        assertEquals(1, requests)
+        assertFalse(prefs.contains("accounts"))
+        assertTrue(repo.accounts.value.isEmpty())
+
+        responseEmail = "test@example.com"
+        val confirmed = repo.addAccountFromOAuthToken(token, "test@example.com").getOrThrow()
+        assertTrue(confirmed.isExperimentalTestAccount)
+        assertEquals("test@example.com", confirmed.email)
+        assertEquals(2, requests)
+        val reloaded = AccountRepository(context = DummyContext(), authClient = auth, sharedPreferencesOverride = prefs)
+        assertTrue(reloaded.accounts.value.single().isExperimentalTestAccount)
+        assertEquals("test@example.com", reloaded.selectedAccount.value?.email)
+    }
+
+    @Test
+    fun oldAccountCannotRequestBearerTokenBeforeConfirmation() = kotlinx.coroutines.runBlocking {
+        var requests = 0
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor {
+            requests++
+            error("Unconfirmed account must never contact auth endpoint")
+        }.build()
+        val auth = com.reiux.lumen.data.network.GoogleAuthClient(client)
+        val oldAccount = com.reiux.lumen.data.model.GoogleAccount("test@example.com", "fixture")
+        val failure = runCatching { auth.getBearerToken(oldAccount) }.exceptionOrNull()
+        assertTrue(failure is com.reiux.lumen.util.AuthFailureException)
+        assertEquals(0, requests)
     }
 
     @Test
