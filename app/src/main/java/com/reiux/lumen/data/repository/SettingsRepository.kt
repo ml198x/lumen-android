@@ -46,7 +46,7 @@ class SettingsRepository(
         val threads = prefs.getInt(KEY_UPLOAD_THREADS, 2)
         val colorPreset = prefs.getString(KEY_COLOR_PRESET, "Dynamic") ?: "Dynamic"
         val notifications = prefs.getBoolean(KEY_NOTIFICATIONS, true)
-        val saveLogs = prefs.getBoolean(KEY_SAVE_LOGS, false)
+        val saveLogs = false
         val devMode = prefs.getBoolean(KEY_DEV_MODE, false)
         val hasCompletedOnboarding = prefs.getBoolean(KEY_HAS_COMPLETED_ONBOARDING, false)
         val hasAcknowledgedRisk = prefs.getBoolean(KEY_HAS_ACKNOWLEDGED_ACCOUNT_RISK, false)
@@ -137,11 +137,8 @@ class SettingsRepository(
     }
 
     fun updateSaveLogs(enabled: Boolean) = synchronized(prefsLock) {
-        val old = _settings.value.saveLogsEnabled
-        prefs.edit().putBoolean(KEY_SAVE_LOGS, enabled).apply()
-        LumenLogger.d("Storage") { "SharedPreferences write key=$KEY_SAVE_LOGS" }
-        LumenLogger.i("Settings") { "saveLogsEnabled changed: old=$old -> new=$enabled" }
-        _settings.update { it.copy(saveLogsEnabled = enabled) }
+        prefs.edit().putBoolean(KEY_SAVE_LOGS, false).apply()
+        _settings.update { it.copy(saveLogsEnabled = false) }
     }
 
     fun updateAutoBackup(enabled: Boolean) = synchronized(prefsLock) {
