@@ -2313,7 +2313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addAccountWithToken(token: String) {
+    fun addAccountWithToken(token: String, expectedTestEmail: String? = null) {
         LumenLogger.i("AccountsUI", "Adding account via OAuth token...")
         if (_isMockMode.value) {
             val count = _mockAccounts.value.size + 1
@@ -2325,7 +2325,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isAddingAccount.value = true
             _addAccountError.value = null
-            accountRepo.addAccountFromOAuthToken(token)
+            accountRepo.addAccountFromOAuthToken(token, expectedTestEmail)
                 .onSuccess {
                     LumenLogger.i("AccountsUI", "Successfully added account via OAuth token: ${it.email}")
                     uploadRepo.clearAccountBlock(it.email)

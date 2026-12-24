@@ -200,13 +200,13 @@ object LumenLogger {
 
     fun init(context: Context, saveLogsEnabled: Boolean, isDevDiagnostics: Boolean = BuildConfig.DEBUG) {
         appContext = context.applicationContext
-        logDir = File(context.cacheDir, "logs").apply { mkdirs() }
+        logDir = File(context.cacheDir, "logs").apply { deleteRecursively(); mkdirs() }
+        File(context.cacheDir, "exports").deleteRecursively()
         userSaveLogsEnabled = saveLogsEnabled
         devDiagnosticsEnabled = isDevDiagnostics
         isVerboseEnabled = isDevDiagnostics || BuildConfig.DEBUG
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
 
-        installCrashHandler()
         startPeriodicSnapshot()
         startBatchEmitter()
 
@@ -251,7 +251,7 @@ object LumenLogger {
     fun setDevDiagnostics(enabled: Boolean, context: Context? = null) {
         devDiagnosticsEnabled = enabled
         isVerboseEnabled = enabled || BuildConfig.DEBUG
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
         context?.let { appContext = it.applicationContext }
         i("LumenLogger") { "devDiagnosticsEnabled set to: $enabled (isVerboseEnabled=$isVerboseEnabled, isFileLoggingEnabled=$isFileLoggingEnabled)" }
     }
@@ -259,7 +259,7 @@ object LumenLogger {
     fun setFileLogging(enabled: Boolean, context: Context) {
         appContext = context.applicationContext
         userSaveLogsEnabled = enabled
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
         if (logDir == null) {
             logDir = File(context.cacheDir, "logs").apply { mkdirs() }
         }
@@ -379,10 +379,10 @@ object LumenLogger {
     ) {
         if (!shouldLog(level, tag)) return
 
-        val rawMessage = try { messageProvider() } catch (e: Exception) { "<Log evaluation failed: ${e.message}>" }
+        val rawMessage = "[private diagnostic event]"
         val redactedMessage = redact(rawMessage)
-        val redactedUserMessage = userMessage?.let { redact(it) }
-        val redactedSuggestedAction = suggestedAction?.let { redact(it) }
+        val redactedUserMessage = null
+        val redactedSuggestedAction = null
         val threadName = Thread.currentThread().name
         val category = inferCategory(tag)
 
@@ -393,10 +393,10 @@ object LumenLogger {
             opId = opId,
             category = category,
             message = redactedMessage,
-            throwable = tr,
+            throwable = null,
             kind = kind,
             runId = runId,
-            fileName = fileName,
+            fileName = null,
             sizeBytes = sizeBytes,
             durationMs = durationMs,
             outcome = outcome,
@@ -815,33 +815,7 @@ object LumenLogger {
     }
 
     fun exportLogs(context: Context) {
-        val dir = logDir ?: return
-        scope.launch(Dispatchers.IO) {
-            try {
-                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-                val exportFile = File(exportDir, "lumen_export_logs.txt")
-                synchronized(fileLogLock) {
-                    FileWriter(exportFile, false).use { writer ->
-                        dir.listFiles()?.sortedBy { it.name }?.forEach { logFile ->
-                            writer.appendLine("--- FILE: ${logFile.name} ---")
-                            writer.append(redactFileNamesAndPaths(redact(logFile.readText())))
-                            writer.appendLine()
-                        }
-                    }
-                }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", exportFile)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                val chooser = Intent.createChooser(intent, "Export Lumen Logs")
-                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(chooser)
-            } catch (e: Exception) {
-                LumenLogger.e("LumenLogger", "Export logs failed: ${e.message}", e)
-            }
-        }
+        // No diagnostic file exports in the private edition.
     }
 
     fun clearLogs(context: Context? = null) {

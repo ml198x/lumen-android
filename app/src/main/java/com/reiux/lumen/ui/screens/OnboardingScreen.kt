@@ -107,7 +107,6 @@ import com.reiux.lumen.ui.components.ExpressiveLoadingIndicator
 import com.reiux.lumen.ui.components.ExpressiveSwitch
 import com.reiux.lumen.ui.components.ExpressiveTextButton
 import com.reiux.lumen.ui.components.ExpressiveTonalButton
-import com.reiux.lumen.ui.components.GoogleSignInWebViewDialog
 import com.reiux.lumen.ui.components.GroupPosition
 import com.reiux.lumen.ui.components.LocalFoldPosture
 import com.reiux.lumen.ui.components.OemBackgroundGuideDialog
@@ -143,10 +142,8 @@ fun OnboardingScreen(
     val isAddingAccount by viewModel.isAddingAccount.collectAsState()
     val addAccountError by viewModel.addAccountError.collectAsState()
 
-    var showSignInWebView by rememberSaveable { mutableStateOf(false) }
     var showManualTokenDialog by rememberSaveable { mutableStateOf(false) }
     var showAddAccountDialog by rememberSaveable { mutableStateOf(false) }
-    var hasPendingWebViewSubmit by rememberSaveable { mutableStateOf(false) }
     var showAllFilesDialog by rememberSaveable { mutableStateOf(false) }
     var returningFromAllFilesPermission by rememberSaveable { mutableStateOf(false) }
     var pendingEnableFolderEncoded by rememberSaveable { mutableStateOf<String?>(null) }
@@ -244,51 +241,6 @@ fun OnboardingScreen(
 
     var isAddSubmitInFlight by rememberSaveable { mutableStateOf(false) }
 
-    if (showSignInWebView) {
-        GoogleSignInWebViewDialog(
-            onDismiss = { showSignInWebView = false },
-            onTokenCaptured = { token ->
-                showSignInWebView = false
-                hasPendingWebViewSubmit = true
-                isAddSubmitInFlight = true
-                viewModel.addAccountWithToken(token)
-            }
-        )
-    }
-
-    if (hasPendingWebViewSubmit && !showManualTokenDialog && !showAddAccountDialog && addAccountError != null) {
-        com.reiux.lumen.ui.components.ExpressiveAlertDialog(
-            onDismissRequest = {
-                hasPendingWebViewSubmit = false
-                viewModel.clearAddAccountError()
-            },
-            icon = Icons.Rounded.ErrorOutline,
-            title = stringResource(R.string.dialog_auth_error_title),
-            tone = com.reiux.lumen.ui.components.ExpressiveDialogTone.ERROR,
-            isDestructiveConfirm = false,
-            confirmText = stringResource(R.string.btn_try_again),
-            onConfirm = {
-                viewModel.clearAddAccountError()
-                showSignInWebView = true
-            },
-            dismissText = stringResource(R.string.btn_cancel),
-            onDismissAction = {
-                hasPendingWebViewSubmit = false
-                viewModel.clearAddAccountError()
-            }
-        ) {
-            com.reiux.lumen.ui.components.ExpressiveDialogCallout(
-                tone = com.reiux.lumen.ui.components.ExpressiveDialogTone.ERROR
-            ) {
-                Text(
-                    text = addAccountError ?: "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-        }
-    }
-
     if (showManualTokenDialog) {
         AddAccountDialog(
             onDismiss = {
@@ -297,9 +249,9 @@ fun OnboardingScreen(
                     viewModel.clearAddAccountError()
                 }
             },
-            onSubmitToken = { token ->
+            onSubmitToken = { token, email ->
                 isAddSubmitInFlight = true
-                viewModel.addAccountWithToken(token)
+                viewModel.addAccountWithToken(token, email)
             },
             onSubmitCredential = { credential ->
                 isAddSubmitInFlight = true
@@ -322,9 +274,9 @@ fun OnboardingScreen(
                     viewModel.clearAddAccountError()
                 }
             },
-            onSubmitToken = { token ->
+            onSubmitToken = { token, email ->
                 isAddSubmitInFlight = true
-                viewModel.addAccountWithToken(token)
+                viewModel.addAccountWithToken(token, email)
             },
             onSubmitCredential = { credential ->
                 isAddSubmitInFlight = true
@@ -346,7 +298,6 @@ fun OnboardingScreen(
         if (!isAddSubmitInFlight || isAddingAccount) return@LaunchedEffect
         isAddSubmitInFlight = false
         if (addAccountError == null) {
-            hasPendingWebViewSubmit = false
             showManualTokenDialog = false
             showAddAccountDialog = false
         }
@@ -504,7 +455,7 @@ fun OnboardingScreen(
                                         isAddingAccount = isAddingAccount,
                                         hasAcknowledgedAccountRisk = settings.hasAcknowledgedAccountRisk,
                                         onAcknowledgeRisk = { viewModel.acknowledgeAccountRisk() },
-                                        onOpenSignIn = { showSignInWebView = true },
+                                        onOpenSignIn = { showManualTokenDialog = true },
                                         onOpenManual = { showManualTokenDialog = true },
                                         onOpenSwitchOrAddAccount = { showAddAccountDialog = true },
                                         isTwoPane = true,
@@ -692,7 +643,7 @@ fun OnboardingScreen(
                                     isAddingAccount = isAddingAccount,
                                     hasAcknowledgedAccountRisk = settings.hasAcknowledgedAccountRisk,
                                     onAcknowledgeRisk = { viewModel.acknowledgeAccountRisk() },
-                                    onOpenSignIn = { showSignInWebView = true },
+                                    onOpenSignIn = { showManualTokenDialog = true },
                                     onOpenManual = { showManualTokenDialog = true },
                                     onOpenSwitchOrAddAccount = { showAddAccountDialog = true },
                                     isTwoPane = true,
@@ -854,7 +805,7 @@ fun OnboardingScreen(
                                 isAddingAccount = isAddingAccount,
                                 hasAcknowledgedAccountRisk = settings.hasAcknowledgedAccountRisk,
                                 onAcknowledgeRisk = { viewModel.acknowledgeAccountRisk() },
-                                onOpenSignIn = { showSignInWebView = true },
+                                onOpenSignIn = { showManualTokenDialog = true },
                                 onOpenManual = { showManualTokenDialog = true },
                                 onOpenSwitchOrAddAccount = { showAddAccountDialog = true },
                                 isTwoPane = false
@@ -1150,7 +1101,7 @@ private fun OnboardingStepLeftHeader(page: Int) {
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.onboarding_account_desc),
+                        text = stringResource(R.string.private_test_account_description),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1680,20 +1631,10 @@ private fun OnboardingAccountPage(
                     Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                 }
-                Text(stringResource(R.string.btn_sign_in_google), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(stringResource(R.string.private_connect_test_account), style = MaterialTheme.typography.titleMediumEmphasized)
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
 
-            ExpressiveTonalButton(
-                onClick = onOpenManual,
-                enabled = localAcknowledged && !isAddingAccount,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Text(stringResource(R.string.btn_paste_token_manual), style = MaterialTheme.typography.titleSmall)
-            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

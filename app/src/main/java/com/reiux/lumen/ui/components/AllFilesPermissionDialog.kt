@@ -21,30 +21,16 @@ fun AllFilesPermissionDialog(
     onConfirm: () -> Unit = {},
     onLaunchFailed: () -> Unit = {}
 ) {
-    val context = LocalContext.current
     ExpressiveAlertDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.FolderOpen,
-        title = stringResource(R.string.all_files_dialog_title),
+        title = "Доступ ограничен",
         tone = ExpressiveDialogTone.PRIMARY,
-        confirmText = stringResource(R.string.all_files_dialog_button),
-        onConfirm = {
-            val launched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.openAllFilesAccessSettings()
-            } else {
-                true
-            }
-            if (launched) {
-                onConfirm()
-            } else {
-                onLaunchFailed()
-            }
-            onDismiss()
-        },
-        dismissText = stringResource(R.string.btn_cancel)
+        confirmText = stringResource(R.string.btn_close),
+        onConfirm = onDismiss
     ) {
         Text(
-            text = stringResource(R.string.all_files_dialog_message),
+            text = "Lumen Private не запрашивает доступ ко всем файлам. Используйте стандартные папки фото и видео или системный выбор файлов.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

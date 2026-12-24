@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_test_account_description">Experimental mode only. Use a separate Google test account you can afford to lose. Never enter your Google password or use your main account. This is not official Google authorization.</string>
+    <string name="private_test_account_email">Separate test account email</string>
+    <string name="private_test_account_confirm">I confirm this is a separate test account, not my main account.</string>
+    <string name="private_connect_test_account">Connect test account</string>
+</resources>

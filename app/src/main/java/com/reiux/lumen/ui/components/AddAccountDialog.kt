@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,7 +46,7 @@ import com.reiux.lumen.R
 @Composable
 fun AddAccountDialog(
     onDismiss: () -> Unit,
-    onSubmitToken: (String) -> Unit,
+    onSubmitToken: (String, String) -> Unit,
     onSubmitCredential: (String) -> Unit,
     onClearError: () -> Unit = {},
     isLoading: Boolean,
@@ -54,30 +55,21 @@ fun AddAccountDialog(
     onAcknowledgeRisk: () -> Unit = {},
     isManualOnly: Boolean = false
 ) {
-    var showWebView by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
-    var isRawCredential by rememberSaveable { mutableStateOf(false) }
-    var showManualInput by rememberSaveable(isManualOnly) { mutableStateOf(isManualOnly) }
+    var input by remember { mutableStateOf("") }
+    var testEmail by remember { mutableStateOf("") }
+    var confirmsTestAccount by remember { mutableStateOf(false) }
+    val validTestEmail = com.reiux.lumen.data.repository.AccountRepository.isValidTestAccountEmail(testEmail)
     var localAcknowledged by rememberSaveable(hasAcknowledgedAccountRisk) { mutableStateOf(hasAcknowledgedAccountRisk) }
 
     val configuration = LocalConfiguration.current
     val isWideLayout = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenWidthDp >= 600
     val foldPosture = LocalFoldPosture.current
 
-    if (showWebView) {
-        GoogleSignInWebViewDialog(
-            onDismiss = { showWebView = false },
-            onTokenCaptured = { token ->
-                showWebView = false
-                onSubmitToken(token)
-            }
-        )
-    }
-
     PredictiveAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn,
             dismissOnBackPress = !isLoading,
             dismissOnClickOutside = !isLoading
         ),
@@ -170,132 +162,58 @@ fun AddAccountDialog(
                     }
                 }
 
-                if (!isManualOnly) {
-                    ExpressiveButton(
-                        onClick = {
-                            onClearError()
-                            showWebView = true
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        enabled = !isLoading && localAcknowledged
-                    ) {
-                        if (isLoading && !showManualInput) {
-                            ExpressiveLoadingIndicator(
-                                size = 20.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Text(
-                            text = stringResource(R.string.btn_sign_in_google),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f))
-                        Text(
-                            text = "  ${stringResource(R.string.divider_or)}  ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        HorizontalDivider(modifier = Modifier.weight(1f))
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (!showManualInput) {
-                        ExpressiveTonalButton(
-                            onClick = { showManualInput = true },
-                            enabled = !isLoading && localAcknowledged,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.btn_paste_token_manual))
-                        }
-                    }
-                }
-
-                if (showManualInput) {
-                    Text(
-                        text = if (isRawCredential)
-                            stringResource(R.string.account_paste_credential_hint)
-                        else
-                            stringResource(R.string.account_paste_token_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text = stringResource(R.string.private_test_account_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = testEmail,
+                    onValueChange = { testEmail = it; confirmsTestAccount = false },
+                    label = { Text(stringResource(R.string.private_test_account_email)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                    enabled = localAcknowledged && !isLoading
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(
+                        checked = confirmsTestAccount,
+                        onCheckedChange = { confirmsTestAccount = it },
+                        enabled = validTestEmail && localAcknowledged && !isLoading
                     )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = {
-                            input = it
-                            if (it.contains("androidId=") && it.contains("Email=")) {
-                                isRawCredential = true
-                            }
-                        },
-                        label = { Text(if (isRawCredential) stringResource(R.string.account_field_credential) else stringResource(R.string.account_field_oauth)) },
-                        placeholder = {
-                            Text(if (isRawCredential) "androidId=...&Email=..." else "oauth_token=...")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        isError = errorMessage != null,
-                        enabled = localAcknowledged
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    ExpressiveTextButton(
-                        onClick = { isRawCredential = !isRawCredential },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text(
-                            text = if (isRawCredential) stringResource(R.string.account_switch_to_oauth) else stringResource(R.string.account_switch_to_credential),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                    Text(stringResource(R.string.private_test_account_confirm), style = MaterialTheme.typography.bodySmall)
                 }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text(stringResource(R.string.account_field_oauth)) },
+                    placeholder = { Text("oauth_token=...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    shape = RoundedCornerShape(12.dp),
+                    isError = errorMessage != null,
+                    enabled = localAcknowledged && confirmsTestAccount && !isLoading,
+                    singleLine = true
+                )
             }
         },
         confirmButton = {
-            if (showManualInput) {
-                ExpressiveButton(
-                    onClick = {
-                        if (isRawCredential) {
-                            onSubmitCredential(input.trim())
-                        } else {
-                            onSubmitToken(input.trim())
-                        }
-                    },
-                    enabled = input.isNotBlank() && !isLoading && localAcknowledged
-                ) {
-                    if (isLoading) {
-                        ExpressiveLoadingIndicator(
-                            size = 20.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(stringResource(R.string.account_btn_connect))
+            ExpressiveButton(
+                onClick = {
+                    val token = input.trim()
+                    input = ""
+                    onSubmitToken(token, testEmail.trim())
+                },
+                enabled = validTestEmail && confirmsTestAccount && input.trim().startsWith("oauth_token=") && !isLoading && localAcknowledged
+            ) {
+                if (isLoading) {
+                    ExpressiveLoadingIndicator(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
+                Text(stringResource(R.string.private_connect_test_account))
             }
         },
         dismissButton = {

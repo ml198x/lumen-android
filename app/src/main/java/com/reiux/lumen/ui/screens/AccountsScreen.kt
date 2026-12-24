@@ -102,7 +102,7 @@ fun AccountsScreen(
     folders: List<com.reiux.lumen.data.model.BackupFolder> = emptyList(),
     albums: List<com.reiux.lumen.data.network.GoogleAlbum> = emptyList(),
     onSelectAccount: (email: String) -> Unit,
-    onAddAccountToken: (token: String) -> Unit,
+    onAddAccountToken: (token: String, expectedTestEmail: String) -> Unit,
     onAddAccountCredential: (credential: String) -> Unit,
     onUpdateDisplayName: (email: String, displayName: String) -> Unit,
     onUpdateAvatar: (email: String, uri: Uri) -> Unit,
@@ -194,9 +194,9 @@ fun AccountsScreen(
                     onClearError()
                 }
             },
-            onSubmitToken = {
+            onSubmitToken = { token, email ->
                 isAddSubmitInFlight = true
-                onAddAccountToken(it)
+                onAddAccountToken(token, email)
             },
             onSubmitCredential = {
                 isAddSubmitInFlight = true

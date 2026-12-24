@@ -70,14 +70,7 @@ class GooglePhotosClient(
         .connectionPool(okhttp3.ConnectionPool(20, 5, java.util.concurrent.TimeUnit.MINUTES))
         .build()
 ) {
-    private val httpClient: OkHttpClient = if (!httpClient.followRedirects && !httpClient.followSslRedirects) {
-        httpClient
-    } else {
-        httpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
-    }
+    private val httpClient: OkHttpClient = PrivateNetworkPolicy.apply(httpClient, PrivateNetworkPolicy::allowsPhotos)
     private fun readBoundedStream(stream: InputStream, maxBytes: Int = MAX_DECOMPRESSED_BYTES): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)

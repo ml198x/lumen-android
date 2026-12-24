@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_test_account_description">Только экспериментальный режим. Используйте отдельный тестовый аккаунт Google, потеря доступа к которому не критична. Не вводите пароль Google и не используйте основной аккаунт. Это не официальная авторизация Google.</string>
+    <string name="private_test_account_email">Почта отдельного тестового аккаунта</string>
+    <string name="private_test_account_confirm">Подтверждаю: это отдельный тестовый аккаунт, а не основной.</string>
+    <string name="private_connect_test_account">Подключить тестовый аккаунт</string>
+</resources>

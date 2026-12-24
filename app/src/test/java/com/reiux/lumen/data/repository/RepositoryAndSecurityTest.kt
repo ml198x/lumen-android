@@ -157,19 +157,20 @@ class RepositoryAndSecurityTest {
 
         val credential = "Email=test.user%40gmail.com&Token=master_token_123&androidId=android_id_456"
         val result = repo.importCredentialString(credential)
-        assertTrue(result.isSuccess)
+        assertTrue(result.exceptionOrNull() is SecurityException)
+        assertTrue(repo.accounts.value.isEmpty())
+        assertNull(repo.selectedAccount.value)
+        assertFalse(fakePrefs.contains("accounts"))
 
-        val account = result.getOrNull()
-        assertNotNull(account)
-        assertEquals("test.user@gmail.com", account?.email)
-        assertEquals("master_token_123", account?.masterToken)
-        assertEquals("android_id_456", account?.androidId)
+        // Fixture represents an account previously persisted in secure storage, not imported credentials.
+        fakePrefs.putDirect("accounts", """[{"email":"test.user@gmail.com","credentialString":"fixture","masterToken":"master_token_123","androidId":"android_id_456"}]""")
+        fakePrefs.putDirect("selected_account", "test.user@gmail.com")
+        val existingRepo = AccountRepository(context = dummyContext, sharedPreferencesOverride = fakePrefs)
+        assertEquals(1, existingRepo.accounts.value.size)
+        assertEquals("test.user@gmail.com", existingRepo.selectedAccount.value?.email)
 
-        assertEquals(1, repo.accounts.value.size)
-        assertEquals("test.user@gmail.com", repo.selectedAccount.value?.email)
-
-        repo.updateDisplayName("test.user@gmail.com", "Test User Display Name")
-        assertEquals("Test User Display Name", repo.selectedAccount.value?.displayName)
+        existingRepo.updateDisplayName("test.user@gmail.com", "Test User Display Name")
+        assertEquals("Test User Display Name", existingRepo.selectedAccount.value?.displayName)
 
         val reloadedRepo = AccountRepository(
             context = dummyContext,
@@ -181,9 +182,10 @@ class RepositoryAndSecurityTest {
         assertEquals("android_id_456", reloadedRepo.accounts.value.first().androidId)
         assertEquals("Test User Display Name", reloadedRepo.accounts.value.first().displayName)
 
-        repo.removeAccount("test.user@gmail.com")
-        assertEquals(0, repo.accounts.value.size)
-        assertNull(repo.selectedAccount.value)
+        existingRepo.removeAccount("test.user@gmail.com")
+        assertEquals(0, existingRepo.accounts.value.size)
+        assertNull(existingRepo.selectedAccount.value)
+        assertTrue(AccountRepository(context = dummyContext, sharedPreferencesOverride = fakePrefs).accounts.value.isEmpty())
     }
 
     @Test
@@ -233,9 +235,10 @@ class RepositoryAndSecurityTest {
         settingsRepo.setIncludeSubfolders(cameraPath, true)
         assertTrue(settingsRepo.settings.value.folders.first { it.path == cameraPath }.includeSubfolders)
 
-        assertTrue(settingsRepo.settings.value.autoCheckUpdates)
-        settingsRepo.setAutoCheckUpdates(false)
         assertFalse(settingsRepo.settings.value.autoCheckUpdates)
+        settingsRepo.setAutoCheckUpdates(true)
+        assertFalse(settingsRepo.settings.value.autoCheckUpdates)
+        assertFalse(SettingsRepository(context = dummyContext, sharedPreferencesOverride = fakePrefs).settings.value.autoCheckUpdates)
 
         val activeBlock = AccountBlock(
             kind = AuthFailureKind.SIGN_IN_REQUIRED,
@@ -320,19 +323,75 @@ class RepositoryAndSecurityTest {
 
     @Test
     fun testInMemorySharedPreferencesDoesNotPersist() {
-        val dummyContext = DummyContext()
-        
-        // Instance 1
-        val repo1 = AccountRepository(context = dummyContext, sharedPreferencesOverride = InMemorySharedPreferences())
-        val credential = "Email=inmemory%40gmail.com&Token=mem_token&androidId=mem_id"
-        repo1.importCredentialString(credential)
-        
-        assertEquals(1, repo1.accounts.value.size)
-        assertEquals("inmemory@gmail.com", repo1.accounts.value.first().email)
-        
-        // Instance 2 with fresh InMemorySharedPreferences
-        val repo2 = AccountRepository(context = dummyContext, sharedPreferencesOverride = InMemorySharedPreferences())
-        assertEquals(0, repo2.accounts.value.size)
+        val prefs = InMemorySharedPreferences()
+        prefs.edit().putString("fixture", "value").commit()
+        assertEquals("value", prefs.getString("fixture", null))
+        assertNull(InMemorySharedPreferences().getString("fixture", null))
+
+        val repo = AccountRepository(context = DummyContext(), sharedPreferencesOverride = prefs)
+        assertTrue(repo.importCredentialString("Email=inmemory%40gmail.com&Token=mem_token&androidId=mem_id").exceptionOrNull() is SecurityException)
+        assertTrue(repo.accounts.value.isEmpty())
+        assertFalse(prefs.contains("accounts"))
+    }
+
+    @Test
+    fun rejectsUnmarkedOAuthInputWithoutChangingAccountStorage() = kotlinx.coroutines.runBlocking {
+        val prefs = InMemorySharedPreferences()
+        val repo = AccountRepository(context = DummyContext(), sharedPreferencesOverride = prefs)
+        for (invalid in listOf("password", "oauth_token=", "oauth_token=" + "a".repeat(40) + " b")) {
+            assertTrue(repo.addAccountFromOAuthToken(invalid, "test@example.com").isFailure)
+            assertFalse(prefs.contains("accounts"))
+            assertTrue(repo.accounts.value.isEmpty())
+        }
+    }
+
+    @Test
+    fun testAccountMustBeExplicitlyDeclaredAndMatching() = kotlinx.coroutines.runBlocking {
+        var requests = 0
+        var responseEmail = "other@example.com"
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            requests++
+            okhttp3.Response.Builder().request(chain.request())
+                .protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(okhttp3.ResponseBody.create(null, "Token=synthetic-fixture\nEmail=$responseEmail"))
+                .build()
+        }.build()
+        val auth = com.reiux.lumen.data.network.GoogleAuthClient(client)
+        val prefs = InMemorySharedPreferences()
+        val repo = AccountRepository(context = DummyContext(), authClient = auth, sharedPreferencesOverride = prefs)
+        val token = "oauth_token=" + "a".repeat(45)
+        assertTrue(repo.addAccountFromOAuthToken(token).isFailure)
+        assertTrue(repo.addAccountFromOAuthToken(token, "bad-address").isFailure)
+        assertEquals(0, requests)
+        assertFalse(prefs.contains("accounts"))
+
+        assertTrue(repo.addAccountFromOAuthToken(token, "test@example.com").exceptionOrNull() is SecurityException)
+        assertEquals(1, requests)
+        assertFalse(prefs.contains("accounts"))
+        assertTrue(repo.accounts.value.isEmpty())
+
+        responseEmail = "test@example.com"
+        val confirmed = repo.addAccountFromOAuthToken(token, "test@example.com").getOrThrow()
+        assertTrue(confirmed.isExperimentalTestAccount)
+        assertEquals("test@example.com", confirmed.email)
+        assertEquals(2, requests)
+        val reloaded = AccountRepository(context = DummyContext(), authClient = auth, sharedPreferencesOverride = prefs)
+        assertTrue(reloaded.accounts.value.single().isExperimentalTestAccount)
+        assertEquals("test@example.com", reloaded.selectedAccount.value?.email)
+    }
+
+    @Test
+    fun oldAccountCannotRequestBearerTokenBeforeConfirmation() = kotlinx.coroutines.runBlocking {
+        var requests = 0
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor {
+            requests++
+            error("Unconfirmed account must never contact auth endpoint")
+        }.build()
+        val auth = com.reiux.lumen.data.network.GoogleAuthClient(client)
+        val oldAccount = com.reiux.lumen.data.model.GoogleAccount("test@example.com", "fixture")
+        val failure = runCatching { auth.getBearerToken(oldAccount) }.exceptionOrNull()
+        assertTrue(failure is com.reiux.lumen.util.AuthFailureException)
+        assertEquals(0, requests)
     }
 
     @Test

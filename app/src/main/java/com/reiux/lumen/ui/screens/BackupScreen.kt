@@ -552,7 +552,7 @@ fun BackupScreen(
                                 if (accountBlock != null) {
                                     com.reiux.lumen.ui.components.AccountBlockCard(
                                         block = accountBlock,
-                                        onSignInAgain = { showSignInDialog = true },
+                                        onSignInAgain = { onNavigateToAccounts() },
                                         onRemoveAccount = { showRestrictedRemoveDialog = true },
                                         onClearBlock = onClearBlock
                                     )
@@ -589,7 +589,7 @@ fun BackupScreen(
                                     onResumeBackup = onResumeBackup,
                                     onCancelBackup = onCancelBackup,
                                     onCancelScan = onCancelScan,
-                                    onSignInAgain = { showSignInDialog = true },
+                                    onSignInAgain = { onNavigateToAccounts() },
                                     onRemoveRestrictedAccount = { showRestrictedRemoveDialog = true },
                                     onClearBlock = onClearBlock,
                                     onPickPhotos = {
@@ -640,7 +640,7 @@ fun BackupScreen(
                             if (accountBlock != null) {
                                 com.reiux.lumen.ui.components.AccountBlockCard(
                                     block = accountBlock,
-                                    onSignInAgain = { showSignInDialog = true },
+                                    onSignInAgain = { onNavigateToAccounts() },
                                     onRemoveAccount = { showRestrictedRemoveDialog = true },
                                     onClearBlock = onClearBlock
                                 )
@@ -669,7 +669,7 @@ fun BackupScreen(
                                 onResumeBackup = onResumeBackup,
                                 onCancelBackup = onCancelBackup,
                                 onCancelScan = onCancelScan,
-                                onSignInAgain = { showSignInDialog = true },
+                                onSignInAgain = { onNavigateToAccounts() },
                                 onRemoveRestrictedAccount = { showRestrictedRemoveDialog = true },
                                 onClearBlock = onClearBlock,
                                 onPickPhotos = {
@@ -772,7 +772,7 @@ fun BackupScreen(
                     onResumeBackup = onResumeBackup,
                     onCancelBackup = onCancelBackup,
                     onCancelScan = onCancelScan,
-                    onSignInAgain = { showSignInDialog = true },
+                    onSignInAgain = { onNavigateToAccounts() },
                     onRemoveRestrictedAccount = { showRestrictedRemoveDialog = true },
                     onClearBlock = onClearBlock,
                     onPickPhotos = {
@@ -871,7 +871,7 @@ fun BackupScreen(
                     onResumeBackup = onResumeBackup,
                     onCancelBackup = onCancelBackup,
                     onCancelScan = onCancelScan,
-                    onSignInAgain = { showSignInDialog = true },
+                    onSignInAgain = { onNavigateToAccounts() },
                     onRemoveRestrictedAccount = { showRestrictedRemoveDialog = true },
                     onClearBlock = onClearBlock,
                     onPickPhotos = {

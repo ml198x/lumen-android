@@ -1036,24 +1036,12 @@ class SecurityAuditRun2FixesTest {
             )
         )
 
-        // UpdateRepository.downloadUpdate rejects oversized APK and SHA-256 mismatch without network
-        val oversizedBody = object : ResponseBody() {
-            override fun contentType() = "application/vnd.android.package-archive".toMediaType()
-            override fun contentLength() = UpdateRepository.MAX_APK_DOWNLOAD_BYTES + 1L
-            override fun source(): BufferedSource = Buffer()
-        }
-        val mockOversizedClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(oversizedBody)
-                    .build()
-            })
+        // Private builds must reject upstream requests before performing any network I/O.
+        val disabledClient = OkHttpClient.Builder()
+            .addInterceptor { error("Disabled updater attempted network I/O") }
             .build()
-        val updateRepo = UpdateRepository(mockOversizedClient)
+        val updateRepo = UpdateRepository(disabledClient)
+        assertNull(runBlocking { updateRepo.checkForUpdates("1.0.0") })
         val destApk = File(tempFolder.newFolder("upd"), "lumen.apk")
         try {
             runBlocking {
@@ -1062,67 +1050,11 @@ class SecurityAuditRun2FixesTest {
                     destApk
                 ).collect()
             }
-            fail("Expected IOException for oversized APK contentLength")
-        } catch (_: IOException) {
+            fail("Expected SecurityException for disabled updater")
+        } catch (_: SecurityException) {
             assertFalse(File(destApk.parentFile, "${destApk.name}.part").exists())
             assertFalse(destApk.exists())
         }
-
-        // Verify SHA-256 verification fence extracted from release notes format
-        val realBytes = "synthetic-apk-payload".toByteArray()
-        val realSha = MessageDigest.getInstance("SHA-256").digest(realBytes).joinToString("") { "%02x".format(it) }
-        val expectedAssetName = if (BuildConfig.DEBUG) "lumen-test-debug.apk" else "lumen-release.apk"
-        val releaseJson = """
-            {
-              "tag_name": "v99.0.0",
-              "body": "### Verification\n```text\n$realSha  $expectedAssetName\n```",
-              "assets": [
-                {
-                  "name": "$expectedAssetName",
-                  "browser_download_url": "https://github.com/Reiux/lumen-android/releases/download/v99.0.0/$expectedAssetName"
-                }
-              ]
-            }
-        """.trimIndent()
-        var serveTamperedApk = false
-        val mockVerifyClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val urlStr = chain.request().url.toString()
-                val body = if (urlStr.contains("api.github.com")) {
-                    releaseJson.toResponseBody("application/json".toMediaType())
-                } else {
-                    val payload = if (serveTamperedApk) "tampered-apk-payload".toByteArray() else realBytes
-                    payload.toResponseBody("application/vnd.android.package-archive".toMediaType())
-                }
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(body)
-                    .build()
-            })
-            .build()
-        val verifyRepo = UpdateRepository(mockVerifyClient)
-        val info = runBlocking { verifyRepo.checkForUpdates("1.0.0") }
-        assertNotNull(info)
-        assertTrue(info!!.isUpdateAvailable)
-
-        serveTamperedApk = true
-        val tamperedDest = File(tempFolder.newFolder("upd_tamper"), "tampered.apk")
-        try {
-            runBlocking { verifyRepo.downloadUpdate(info.downloadUrl, tamperedDest).collect() }
-            fail("Expected SecurityException for SHA-256 mismatch")
-        } catch (_: SecurityException) {
-            assertFalse(File(tamperedDest.parentFile, "${tamperedDest.name}.part").exists())
-            assertFalse(tamperedDest.exists())
-        }
-
-        serveTamperedApk = false
-        val cleanDest = File(tempFolder.newFolder("upd_ok"), "verified.apk")
-        runBlocking { verifyRepo.downloadUpdate(info.downloadUrl, cleanDest).collect() }
-        assertTrue(cleanDest.exists())
-        assertArrayEquals(realBytes, cleanDest.readBytes())
 
         // OemIntentHelper system app flag check
         assertFalse(OemIntentHelper.isSystemAppFlags(0))

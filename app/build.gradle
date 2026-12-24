@@ -30,11 +30,11 @@ android {
     compileSdk 37
 
     defaultConfig {
-        applicationId "com.reiux.lumen"
+        applicationId "com.ml198x.lumen"
         minSdk 26
         targetSdk 37
-        versionCode 10306
-        versionName "1.3.6"
+        versionCode 10000
+        versionName "1.0.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -78,11 +78,11 @@ android {
             def devTag = hash != null ? "${hash}.${buildDateUtc}" : buildDateUtc
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev.${devTag}"
-            manifestPlaceholders = [appName: "Lumen Dev"]
+            manifestPlaceholders = [appName: "Lumen Private Test"]
             signingConfig signingConfigs.debug
         }
         release {
-            manifestPlaceholders = [appName: "Lumen"]
+            manifestPlaceholders = [appName: "Lumen Private"]
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
