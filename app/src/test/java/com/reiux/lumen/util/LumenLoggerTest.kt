@@ -83,6 +83,16 @@ class LumenLoggerTest {
         val summaryLog = LumenLogger.logs.value.lastOrNull { it.kind == LogKind.RUN_SUMMARY }
         assertNotNull(summaryLog)
         assertEquals("TestRun_01", summaryLog?.runId)
-        assertTrue(summaryLog?.message?.contains("8 uploaded, 1 skipped, 1 failed") == true)
+        assertEquals("[private diagnostic event]", summaryLog?.message)
+        assertEquals(null, summaryLog?.fileName)
+        assertEquals(null, summaryLog?.throwableText)
+
+        var providerCalled = false
+        LumenLogger.i("TestTag") {
+            providerCalled = true
+            "private filename and token"
+        }
+        assertTrue(!providerCalled)
+        assertEquals("[private diagnostic event]", LumenLogger.logs.value.last().message)
     }
 }
