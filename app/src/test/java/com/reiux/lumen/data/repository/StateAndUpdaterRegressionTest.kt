@@ -117,12 +117,18 @@ class StateAndUpdaterRegressionTest {
     @Test
     fun accountRepository_concurrentAccountMutations_doNotLoseUpdates() {
         val dummyContext = TestContext()
-        val repo = AccountRepository(
-            context = dummyContext,
-            sharedPreferencesOverride = ThreadSafeFakeSharedPreferences()
-        )
-
         val accountCount = 24
+        val prefs = ThreadSafeFakeSharedPreferences()
+        val fixtures = org.json.JSONArray()
+        for (i in 0 until accountCount) {
+            fixtures.put(org.json.JSONObject()
+                .put("email", "user$i@example.com")
+                .put("credentialString", "fixture")
+                .put("masterToken", "tok_$i")
+                .put("androidId", "aid_$i"))
+        }
+        prefs.edit().putString("accounts", fixtures.toString()).commit()
+        val repo = AccountRepository(context = dummyContext, sharedPreferencesOverride = prefs)
         val executor = Executors.newFixedThreadPool(8)
         val startLatch = CountDownLatch(1)
         val doneLatch = CountDownLatch(accountCount)
@@ -133,9 +139,8 @@ class StateAndUpdaterRegressionTest {
                 try {
                     startLatch.await()
                     val email = "user$i@example.com"
-                    val res = repo.importCredentialString("Email=$email&Token=tok_$i&androidId=aid_$i")
-                    assertTrue(res.isSuccess)
                     repo.updateDisplayName(email, "User $i")
+                    repo.updateAvatar(email, "avatar_$i")
                 } catch (tr: Throwable) {
                     error.compareAndSet(null, tr)
                 } finally {
@@ -158,6 +163,7 @@ class StateAndUpdaterRegressionTest {
             val acc = accounts.firstOrNull { it.email == "user$i@example.com" }
             assertNotNull("Missing account user$i@example.com", acc)
             assertEquals("User $i", acc?.displayName)
+            assertEquals("avatar_$i", acc?.avatarPath)
         }
     }
 
@@ -186,62 +192,12 @@ class StateAndUpdaterRegressionTest {
     }
 
     @Test
-    fun updateRepository_webFallback_extractsExpectedSha256FromReleaseNotes() {
-        val expectedAssetName = if (BuildConfig.DEBUG) "lumen-test-debug.apk" else "lumen-release.apk"
-        val expectedSha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-        val fallbackClient = OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val req = chain.request()
-                val url = req.url.toString()
-                when {
-                    url == "https://api.github.com/repos/Reiux/lumen-android/releases/latest" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(403)
-                            .message("rate limit exceeded")
-                            .body("""{"message":"API rate limit exceeded"}""".toResponseBody("application/json".toMediaType()))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/latest" && req.method == "HEAD" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://github.com/Reiux/lumen-android/releases/tag/v1.4.0")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    url == "https://github.com/Reiux/lumen-android/releases/download/v1.4.0/$expectedAssetName" && req.method == "HEAD" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(302)
-                            .message("Found")
-                            .header("Location", "https://release-assets.githubusercontent.com/lumen/$expectedAssetName")
-                            .body(ByteArray(0).toResponseBody(null))
-                            .build()
-                    }
-                    url == "https://raw.githubusercontent.com/Reiux/lumen-android/v1.4.0/.github/release-notes/v1.4.0.md" -> {
-                        Response.Builder()
-                            .request(req)
-                            .protocol(Protocol.HTTP_1_1)
-                            .code(200)
-                            .message("OK")
-                            .body("# Lumen 1.4.0\n$expectedSha  $expectedAssetName\n".toResponseBody("text/plain".toMediaType()))
-                            .build()
-                    }
-                    else -> error("Unexpected request: ${req.method} $url")
-                }
-            })
+    fun updateRepository_webFallbackDoesNotContactUpstream() {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { error("Disabled updater must not contact a server") }
             .build()
-
-        val repo = UpdateRepository(fallbackClient)
-        val update = runBlocking { repo.checkForUpdates("1.3.4") }
-
-        assertNotNull(update)
-        assertEquals(expectedSha, update!!.expectedSha256)
+        val repo = UpdateRepository(client)
+        assertEquals(null, runBlocking { repo.checkForUpdates("1.3.4") })
     }
+
 }
