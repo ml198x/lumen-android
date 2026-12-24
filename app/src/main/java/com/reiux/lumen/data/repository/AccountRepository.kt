@@ -88,52 +88,20 @@ class AccountRepository(
     suspend fun addAccountFromOAuthToken(oauthToken: String): Result<GoogleAccount> {
         return runCatching {
             check(isSecureStorageAvailable.value) { "Secure credential storage unavailable" }
-            val account = authClient.exchangeOAuthToken(oauthToken)
+            val input = oauthToken.trim()
+            require(input.startsWith("oauth_token=") &&
+                input.length in 44..8192 &&
+                input.removePrefix("oauth_token=").none { it.isWhitespace() || it.isISOControl() }
+            ) { "Only explicitly marked OAuth tokens are accepted. Never enter your Google password." }
+            val account = authClient.exchangeOAuthToken(input)
             authClient.invalidateCache(account.email)
             saveAccount(account)
             account
         }
     }
 
-    fun importCredentialString(credential: String): Result<GoogleAccount> {
-        return runCatching {
-            check(isSecureStorageAvailable.value) { "Secure credential storage unavailable" }
-            val map = parseQueryString(credential.trim())
-            val email = map["Email"]?.trim()?.takeIf { it.isNotEmpty() }
-                ?: throw IllegalArgumentException("Missing Email in credential")
-            val token = map["Token"]?.trim()?.takeIf { it.isNotEmpty() }
-                ?: throw IllegalArgumentException("Missing Token in credential")
-            val androidId = map["androidId"]?.trim() ?: ""
-
-            val sanitizedEntries = LinkedHashMap<String, String>()
-            for ((rawKey, rawValue) in map) {
-                val canonicalKey = ALLOWED_CREDENTIAL_KEYS_BY_LOWER[rawKey.lowercase()] ?: continue
-                val cleanValue = rawValue.replace(Regex("[\\r\\n\\u0000]"), "").trim()
-                if (cleanValue.isNotEmpty()) {
-                    sanitizedEntries[canonicalKey] = cleanValue
-                }
-            }
-            sanitizedEntries["Email"] = email
-            sanitizedEntries["Token"] = token
-            if (androidId.isNotEmpty()) {
-                sanitizedEntries["androidId"] = androidId
-            }
-
-            val sanitizedCredential = sanitizedEntries.entries.joinToString("&") { (k, v) ->
-                java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
-            }
-
-            val account = GoogleAccount(
-                email = email,
-                credentialString = sanitizedCredential,
-                androidId = androidId,
-                masterToken = token
-            )
-            authClient.invalidateCache(email)
-            saveAccount(account)
-            account
-        }
-    }
+    fun importCredentialString(credential: String): Result<GoogleAccount> =
+        Result.failure(SecurityException("Raw account credential import is disabled in Lumen Private"))
 
     private fun saveAccount(account: GoogleAccount) = synchronized(stateLock) {
         val current = _accounts.value.toMutableList()
