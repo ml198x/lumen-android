@@ -37,12 +37,7 @@ class GoogleAuthClient(
             }
             chain.proceed(chain.request())
         }
-        .build() else {
-        httpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
-    }
+        .build()
     private val tokenCache = ConcurrentHashMap<String, CachedToken>()
     private val refreshLocks = ConcurrentHashMap<String, Mutex>()
 
