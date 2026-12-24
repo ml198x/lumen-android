@@ -204,9 +204,8 @@ object LumenLogger {
         userSaveLogsEnabled = saveLogsEnabled
         devDiagnosticsEnabled = isDevDiagnostics
         isVerboseEnabled = isDevDiagnostics || BuildConfig.DEBUG
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
 
-        installCrashHandler()
         startPeriodicSnapshot()
         startBatchEmitter()
 
@@ -251,7 +250,7 @@ object LumenLogger {
     fun setDevDiagnostics(enabled: Boolean, context: Context? = null) {
         devDiagnosticsEnabled = enabled
         isVerboseEnabled = enabled || BuildConfig.DEBUG
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
         context?.let { appContext = it.applicationContext }
         i("LumenLogger") { "devDiagnosticsEnabled set to: $enabled (isVerboseEnabled=$isVerboseEnabled, isFileLoggingEnabled=$isFileLoggingEnabled)" }
     }
@@ -259,7 +258,7 @@ object LumenLogger {
     fun setFileLogging(enabled: Boolean, context: Context) {
         appContext = context.applicationContext
         userSaveLogsEnabled = enabled
-        isFileLoggingEnabled = userSaveLogsEnabled || devDiagnosticsEnabled
+        isFileLoggingEnabled = false
         if (logDir == null) {
             logDir = File(context.cacheDir, "logs").apply { mkdirs() }
         }
@@ -379,10 +378,10 @@ object LumenLogger {
     ) {
         if (!shouldLog(level, tag)) return
 
-        val rawMessage = try { messageProvider() } catch (e: Exception) { "<Log evaluation failed: ${e.message}>" }
+        val rawMessage = "[private diagnostic event]"
         val redactedMessage = redact(rawMessage)
-        val redactedUserMessage = userMessage?.let { redact(it) }
-        val redactedSuggestedAction = suggestedAction?.let { redact(it) }
+        val redactedUserMessage = null
+        val redactedSuggestedAction = null
         val threadName = Thread.currentThread().name
         val category = inferCategory(tag)
 
@@ -393,10 +392,10 @@ object LumenLogger {
             opId = opId,
             category = category,
             message = redactedMessage,
-            throwable = tr,
+            throwable = null,
             kind = kind,
             runId = runId,
-            fileName = fileName,
+            fileName = null,
             sizeBytes = sizeBytes,
             durationMs = durationMs,
             outcome = outcome,
