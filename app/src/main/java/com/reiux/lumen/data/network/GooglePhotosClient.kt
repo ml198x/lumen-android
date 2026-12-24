@@ -70,9 +70,20 @@ class GooglePhotosClient(
         .connectionPool(okhttp3.ConnectionPool(20, 5, java.util.concurrent.TimeUnit.MINUTES))
         .build()
 ) {
-    private val httpClient: OkHttpClient = if (!httpClient.followRedirects && !httpClient.followSslRedirects) {
-        httpClient
-    } else {
+    private val httpClient: OkHttpClient = httpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor { chain ->
+            val url = chain.request().url
+            if (!url.isHttps || url.port != 443 || url.host !in setOf(
+                    "photos.googleapis.com", "photosdata-pa.googleapis.com",
+                    "photoslibrary.googleapis.com"
+                )) {
+                throw java.io.IOException("Blocked untrusted photo endpoint")
+            }
+            chain.proceed(chain.request())
+        }
+        .build() else {
         httpClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
