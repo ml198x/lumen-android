@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,7 +56,7 @@ fun AddAccountDialog(
     isManualOnly: Boolean = false
 ) {
     var showWebView by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
     var isRawCredential by rememberSaveable { mutableStateOf(false) }
     var showManualInput by rememberSaveable(isManualOnly) { mutableStateOf(isManualOnly) }
     var localAcknowledged by rememberSaveable(hasAcknowledgedAccountRisk) { mutableStateOf(hasAcknowledgedAccountRisk) }
@@ -256,6 +257,8 @@ fun AddAccountDialog(
                             Text(if (isRawCredential) "androidId=...&Email=..." else "oauth_token=...")
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
                         shape = RoundedCornerShape(12.dp),
                         isError = errorMessage != null,
                         enabled = localAcknowledged
@@ -280,9 +283,13 @@ fun AddAccountDialog(
                 ExpressiveButton(
                     onClick = {
                         if (isRawCredential) {
-                            onSubmitCredential(input.trim())
+                            val credential = input.trim()
+                            input = ""
+                            onSubmitCredential(credential)
                         } else {
-                            onSubmitToken(input.trim())
+                            val token = input.trim()
+                            input = ""
+                            onSubmitToken(token)
                         }
                     },
                     enabled = input.isNotBlank() && !isLoading && localAcknowledged
