@@ -38,7 +38,7 @@ class SettingsRepository(
 
     private fun loadSettings(): BackupSettings {
         LumenLogger.d("Storage") { "Reading settings from SharedPreferences key='lumen_settings'" }
-        val autoBackup = prefs.getBoolean(KEY_AUTO_BACKUP, true)
+        val autoBackup = prefs.getBoolean(KEY_AUTO_BACKUP, false)
         val wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, true)
         val chargingOnly = prefs.getBoolean(KEY_CHARGING_ONLY, false)
         val storageSaver = prefs.getBoolean(KEY_STORAGE_SAVER, false)
